@@ -1,0 +1,114 @@
+services:
+
+  # --------------------------------------------------
+  # PostgreSQL: persistent system of record
+  # --------------------------------------------------
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: market_advisor
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - appnet
+
+
+  # --------------------------------------------------
+  # Redis: cache + Celery broker + Celery results
+  # --------------------------------------------------
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    networks:
+      - appnet
+    # Redis logical databases:
+    # DB 0 -> Celery broker + results
+    # DB 1 -> Django cache
+
+
+  # --------------------------------------------------
+  # Django backend (REST API)
+  # --------------------------------------------------
+  backend:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    networks:
+      - appnet
+    command: >
+      sh -c "
+      python manage.py migrate &&
+      python manage.py runserver 0.0.0.0:8000
+      "
+
+
+  # --------------------------------------------------
+  # Celery worker (executes background tasks)
+  # --------------------------------------------------
+  celery_worker:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      - backend
+      - db
+      - redis
+    volumes:
+      - ./backend:/app
+    networks:
+      - appnet
+    command: celery -A config worker -l info
+
+
+  # --------------------------------------------------
+  # Celery beat (schedules periodic tasks)
+  # --------------------------------------------------
+  celery_beat:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      - backend
+      - db
+      - redis
+    volumes:
+      - ./backend:/app
+    networks:
+      - appnet
+    command: celery -A config beat -l info
+
+
+  # --------------------------------------------------
+  # Next.js frontend
+  # --------------------------------------------------
+  frontend:
+    build: ./frontend
+    env_file: .env
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - appnet
+    command: npm run dev
+
+
+networks:
+  appnet:
+    driver: bridge
+
+
+volumes:
+  pgdata:

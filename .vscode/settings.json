@@ -1,0 +1,6 @@
+{
+  "python-envs.pythonProjects": [],
+  "python.defaultInterpreterPath": "backend\\.venv\\Scripts\\python.exe",
+  "python.analysis.extraPaths": ["backend"],
+  "CodeGPT.apiKey": "OpenAI"
+}
